@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shop Lite — 小杂货铺</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <h1>🛍️ Shop Lite</h1>
+    <p class="tagline">一些日常小物，挑两件带回家</p>
+  </header>
+
+  <main class="layout">
+    <section class="products" aria-label="商品列表">
+      <h2>商品</h2>
+      <div id="product-list" class="product-grid"></div>
+    </section>
+
+    <aside class="cart-panel" aria-label="购物车">
+      <h2>购物车 <span id="cart-count" class="badge">0</span></h2>
+      <div id="cart-items" class="cart-items"></div>
+      <div class="cart-footer">
+        <div class="total-row">
+          <span>合计</span>
+          <span id="cart-total">¥0</span>
+        </div>
+        <button id="checkout-btn" class="btn-primary" disabled>下单</button>
+      </div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
