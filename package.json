@@ -1,0 +1,12 @@
+{
+  "name": "shop-lite",
+  "version": "0.1.0",
+  "description": "A tiny shopping demo with Express backend and vanilla JS frontend.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
