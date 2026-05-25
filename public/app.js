@@ -7,11 +7,11 @@ const state = {
 
 const els = {
   productList: document.getElementById('product-list'),
-  cartItems: document.getElementById('cart-items'),
-  cartCount: document.getElementById('cart-count'),
-  cartTotal: document.getElementById('cart-total'),
+  cartItems:   document.getElementById('cart-items'),
+  cartCount:   document.getElementById('cart-count'),
+  cartTotal:   document.getElementById('cart-total'),
   checkoutBtn: document.getElementById('checkout-btn'),
-  toast: document.getElementById('toast'),
+  toast:       document.getElementById('toast'),
 };
 
 function loadCart() {
@@ -20,32 +20,52 @@ function loadCart() {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  } catch { return []; }
 }
 
 function saveCart() {
   localStorage.setItem(CART_KEY, JSON.stringify(state.cart));
 }
 
-function fmt(n) { return '¥' + n.toFixed(0); }
+// 服务端价格存"分",展示时转元
+function fmtCents(cents) {
+  return '¥' + (cents / 100).toFixed(2);
+}
 
 function showToast(msg) {
   els.toast.textContent = msg;
   els.toast.classList.add('show');
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => els.toast.classList.remove('show'), 1800);
+  showToast._t = setTimeout(() => els.toast.classList.remove('show'), 2200);
+}
+
+// 统一的 fetch 包装:网络错误 + HTTP 错误都抛出可读 message
+async function apiFetch(url, options) {
+  let res;
+  try {
+    res = await fetch(url, options);
+  } catch (err) {
+    throw new Error('网络错误，请检查连接');
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* not JSON */ }
+  if (!res.ok) {
+    const msg = data && data.error && data.error.message
+      ? data.error.message
+      : `请求失败 (HTTP ${res.status})`;
+    throw new Error(msg);
+  }
+  return data;
 }
 
 async function loadProducts() {
-  const res = await fetch('/api/products');
-  if (!res.ok) {
-    els.productList.innerHTML = '<p style="color:#c2410c">商品加载失败</p>';
-    return;
+  try {
+    state.products = await apiFetch('/api/products');
+    renderProducts();
+  } catch (err) {
+    els.productList.innerHTML =
+      `<p style="color:#c2410c">商品加载失败：${escapeHtml(err.message)}</p>`;
   }
-  state.products = await res.json();
-  renderProducts();
 }
 
 function renderProducts() {
@@ -55,15 +75,11 @@ function renderProducts() {
       <h3 class="product-name">${escapeHtml(p.name)}</h3>
       <p class="product-desc">${escapeHtml(p.description)}</p>
       <div class="product-bottom">
-        <span class="product-price">${fmt(p.price)}</span>
+        <span class="product-price">${fmtCents(p.price)}</span>
         <button class="btn-add" data-id="${p.id}">加入购物车</button>
       </div>
     </article>
   `).join('');
-
-  els.productList.querySelectorAll('.btn-add').forEach((btn) => {
-    btn.addEventListener('click', () => addToCart(btn.dataset.id));
-  });
 }
 
 function addToCart(id) {
@@ -109,7 +125,7 @@ function getCartView() {
 function renderCart() {
   const { rows, total, count } = getCartView();
   els.cartCount.textContent = count;
-  els.cartTotal.textContent = fmt(total);
+  els.cartTotal.textContent = fmtCents(total);
   els.checkoutBtn.disabled = rows.length === 0;
 
   if (rows.length === 0) {
@@ -121,7 +137,7 @@ function renderCart() {
     <div class="cart-row">
       <div>
         <div class="cart-row-name">${escapeHtml(r.product.name)}</div>
-        <div class="cart-row-meta">${fmt(r.product.price)} × ${r.qty} = ${fmt(r.lineTotal)}</div>
+        <div class="cart-row-meta">${fmtCents(r.product.price)} × ${r.qty} = ${fmtCents(r.lineTotal)}</div>
       </div>
       <div class="qty-ctrl">
         <button class="qty-btn" data-act="dec" data-id="${r.id}">−</button>
@@ -131,44 +147,31 @@ function renderCart() {
       </div>
     </div>
   `).join('');
-
-  els.cartItems.querySelectorAll('[data-act]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.id;
-      if (btn.dataset.act === 'inc') changeQty(id, 1);
-      else if (btn.dataset.act === 'dec') changeQty(id, -1);
-      else if (btn.dataset.act === 'del') removeFromCart(id);
-    });
-  });
 }
 
 async function checkout() {
   if (state.cart.length === 0) return;
   els.checkoutBtn.disabled = true;
+  const originalText = els.checkoutBtn.textContent;
   els.checkoutBtn.textContent = '提交中…';
 
   try {
-    const res = await fetch('/api/orders', {
+    const data = await apiFetch('/api/orders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         items: state.cart.map((it) => ({ id: it.id, qty: it.qty })),
       }),
     });
-    const data = await res.json();
-    if (!res.ok) {
-      showToast('下单失败：' + (data.error || '未知错误'));
-      return;
-    }
     state.cart = [];
     saveCart();
     renderCart();
-    showToast(`下单成功！订单号 ${data.id}，合计 ${fmt(data.total)}`);
+    showToast(`下单成功！订单号 ${data.id}，合计 ${fmtCents(data.total)}`);
   } catch (err) {
-    showToast('网络错误，请重试');
-    console.error(err);
+    showToast('下单失败：' + err.message);
+    els.checkoutBtn.disabled = state.cart.length === 0;
   } finally {
-    els.checkoutBtn.textContent = '下单';
+    els.checkoutBtn.textContent = originalText;
   }
 }
 
@@ -177,6 +180,23 @@ function escapeHtml(s) {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));
 }
+
+// 事件委托:容器上绑一次,renderXxx 重写 innerHTML 不会留下游离监听器
+els.productList.addEventListener('click', (e) => {
+  const btn = e.target.closest('.btn-add');
+  if (!btn) return;
+  addToCart(btn.dataset.id);
+});
+
+els.cartItems.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const act = btn.dataset.act;
+  if (act === 'inc') changeQty(id, 1);
+  else if (act === 'dec') changeQty(id, -1);
+  else if (act === 'del') removeFromCart(id);
+});
 
 els.checkoutBtn.addEventListener('click', checkout);
 
